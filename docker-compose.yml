@@ -25,6 +25,11 @@ services:
     # и перезапуск при аварийном завершении приложения.
     restart: unless-stopped
 
+    # Предел памяти: служба читает лог частями по 4 МБ и обычно занимает 50-100 МБ;
+    # при сбое она не отберет память у Xray на сервере с 1 ГБ.
+    mem_limit: 256m
+    memswap_limit: 256m
+
     environment:
       # Используется appsettings.json внутри production-контейнера.
       DOTNET_ENVIRONMENT: Production

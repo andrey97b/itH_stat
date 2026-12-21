@@ -223,6 +223,14 @@ echo "Restarting Docker Compose with image: ${CURRENT_IMAGE_TAG}"
 
 docker compose up --detach --force-recreate --remove-orphans
 
+# Прежние версии образа не копятся на диске: удаляются теги xray-logreader,
+# кроме текущего и только что загруженного (образ без тегов Docker удаляет сам).
+docker image ls --format '{{.Repository}}:{{.Tag}}' xray-logreader | while read -r OLD_IMAGE_TAG; do
+    if [[ "${OLD_IMAGE_TAG}" != "${CURRENT_IMAGE_TAG}" && "${OLD_IMAGE_TAG}" != "${LOADED_IMAGE_TAG}" ]]; then
+        docker rmi "${OLD_IMAGE_TAG}" >/dev/null 2>&1 || true
+    fi
+done
+
 
 # ==========================================================
 # 6. Фиксация новой версии
