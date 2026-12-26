@@ -28,6 +28,7 @@ cd /
 GIT_REPOSITORY_URL=""
 PRODUCTION_SERVER_ID=""
 PRODUCTION_REQUEST_URL=""
+PRODUCTION_REQUEST_URL_RESERVE=""
 XRAY_LOGS_HOST_PATH=""
 
 for ARGUMENT in "$@"; do
@@ -44,13 +45,18 @@ for ARGUMENT in "$@"; do
             PRODUCTION_REQUEST_URL="${ARGUMENT#*=}"
             ;;
 
+        # Необязательный резервный адрес API: если основной не ответил.
+        --api_url_reserve=*)
+            PRODUCTION_REQUEST_URL_RESERVE="${ARGUMENT#*=}"
+            ;;
+
         --xray_logs_path=*)
             XRAY_LOGS_HOST_PATH="${ARGUMENT#*=}"
             ;;
 
         *)
             echo "ERROR: Unknown argument: ${ARGUMENT}" >&2
-            echo "Usage: sudo $0 --repo=\"https://git.ithelper.online/OWNER/REPOSITORY.git\" --server_id=\"1\" --api_url=\"https://api.example.com/api/logreader/connection\" --xray_logs_path=\"/var/log/xray\"" >&2
+            echo "Usage: sudo $0 --repo=\"https://git.ithelper.online/OWNER/REPOSITORY.git\" --server_id=\"1\" --api_url=\"https://api.example.com/api/logreader/connection\" [--api_url_reserve=\"https://reserve.example.com/api/logreader/connection\"] --xray_logs_path=\"/var/log/xray\"" >&2
             exit 1
             ;;
     esac
@@ -98,6 +104,11 @@ fi
 
 if [[ "${PRODUCTION_REQUEST_URL}" == *"'"* ]]; then
     echo "ERROR: --api_url must not contain a single quote character." >&2
+    exit 1
+fi
+
+if [[ -n "${PRODUCTION_REQUEST_URL_RESERVE}" ]] && { [[ ! "${PRODUCTION_REQUEST_URL_RESERVE}" =~ ^https?://[^[:space:]]+$ ]] || [[ "${PRODUCTION_REQUEST_URL_RESERVE}" == *"'"* ]]; }; then
+    echo "ERROR: --api_url_reserve must be empty or HTTP/HTTPS URL without spaces or single quotes." >&2
     exit 1
 fi
 
@@ -286,6 +297,7 @@ services:
     environment:
       Logreader__ServerID: "${PRODUCTION_SERVER_ID}"
       Logreader__RequestUrl: '${PRODUCTION_REQUEST_URL}'
+      Logreader__RequestUrlReserve: '${PRODUCTION_REQUEST_URL_RESERVE}'
       Logreader__LogPath: "/var/log/xray/access.log"
 
     volumes:

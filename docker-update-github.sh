@@ -9,6 +9,8 @@
 #   3. Не скачивает TAR и не перезапускает контейнер,
 #      если установленная версия уже соответствует latest release.
 #   4. При новой версии загружает image и пересоздаёт контейнер.
+#   5. Если передан --request_url_reserve - записывает резервный адрес API
+#      через docker-configure.sh (пустое значение убирает резерв).
 # ==========================================================
 
 set -euo pipefail
@@ -24,11 +26,18 @@ cd /
 
 PROJECT_DIRECTORY="/opt/xray-logreader"
 FORCE_REDEPLOY=0
+REQUEST_URL_RESERVE=""
+REQUEST_URL_RESERVE_SET=0
 
 for ARGUMENT in "$@"; do
     case "${ARGUMENT}" in
         --project_dir=*)
             PROJECT_DIRECTORY="${ARGUMENT#*=}"
+            ;;
+
+        --request_url_reserve=*)
+            REQUEST_URL_RESERVE="${ARGUMENT#*=}"
+            REQUEST_URL_RESERVE_SET=1
             ;;
 
         --force)
@@ -37,7 +46,7 @@ for ARGUMENT in "$@"; do
 
         *)
             echo "ERROR: Unknown argument: ${ARGUMENT}" >&2
-            echo "Usage: sudo $0 [--project_dir=/opt/xray-logreader] [--force]" >&2
+            echo "Usage: sudo $0 [--project_dir=/opt/xray-logreader] [--force] [--request_url_reserve=https://reserve.example.com/api/logreader/connection]" >&2
             exit 1
             ;;
     esac
@@ -101,6 +110,14 @@ log() {
     echo
     echo ">>> $*"
     echo
+}
+
+# Резервный адрес API - только если параметр передан: без него настройка не меняется.
+apply_reserve() {
+    if [[ "${REQUEST_URL_RESERVE_SET}" -eq 1 ]]; then
+        sed -i 's/\r$//' docker-configure.sh
+        bash docker-configure.sh --project_dir="${PROJECT_DIRECTORY}" --request_url_reserve="${REQUEST_URL_RESERVE}"
+    fi
 }
 
 
@@ -176,6 +193,7 @@ if [[ "${FORCE_REDEPLOY}" -eq 0 ]] && [[ -n "${RELEASE_TAG_NAME}" ]] && [[ "${RE
     echo "Use --force to redeploy anyway."
     echo
 
+    apply_reserve
     docker compose ps
     exit 0
 fi
@@ -244,6 +262,8 @@ fi
 # ==========================================================
 # Результат
 # ==========================================================
+
+apply_reserve
 
 echo
 echo "Update completed successfully."

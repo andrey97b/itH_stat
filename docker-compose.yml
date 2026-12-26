@@ -43,6 +43,9 @@ services:
       Logreader__ServerID: "1"
       Logreader__RequestUrl: "https://example.com/api/logreader/connection"
 
+      # Резервный адрес API: если основной не ответил. Пусто - без резерва.
+      Logreader__RequestUrlReserve: ""
+
       # Installer монтирует папку Xray-логов хоста в контейнер по пути:
       #
       # /var/log/xray

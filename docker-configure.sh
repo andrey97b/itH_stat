@@ -21,6 +21,9 @@
 # Изменить только API URL:
 # sudo bash docker-configure.sh --request_url="https://s19.wiserv.ru/api/logreader/connection"
 #
+# Задать резервный API URL (если основной не ответил; пустое значение убирает резерв):
+# sudo bash docker-configure.sh --request_url_reserve="https://reserve.example.com/api/logreader/connection"
+#
 # Изменить только путь к Xray-логам:
 # sudo bash docker-configure.sh --xray_logs_path="/var/log/xray"
 #
@@ -44,6 +47,8 @@ COMPOSE_OVERRIDE_FILE="docker-compose.override.yml"
 
 SERVER_ID=""
 REQUEST_URL=""
+REQUEST_URL_RESERVE=""
+REQUEST_URL_RESERVE_SET=0
 XRAY_LOGS_PATH=""
 LOG_PATH=""
 INTERVAL_MS=""
@@ -61,6 +66,7 @@ for ARGUMENT in "$@"; do
     case "${ARGUMENT}" in
         --server_id=*) SERVER_ID="${ARGUMENT#*=}" ;;
         --request_url=*) REQUEST_URL="${ARGUMENT#*=}" ;;
+        --request_url_reserve=*) REQUEST_URL_RESERVE="${ARGUMENT#*=}"; REQUEST_URL_RESERVE_SET=1 ;;
         --xray_logs_path=*) XRAY_LOGS_PATH="${ARGUMENT#*=}" ;;
         --log_path=*) LOG_PATH="${ARGUMENT#*=}" ;;
         --interval_ms=*) INTERVAL_MS="${ARGUMENT#*=}" ;;
@@ -109,11 +115,13 @@ fi
 if [[ ! -f "${VPS_CONFIG_FILE}" ]]; then
     OLD_SERVER_ID="1"
     OLD_REQUEST_URL="https://example.com/api/logreader/connection"
+    OLD_REQUEST_URL_RESERVE=""
     OLD_XRAY_LOGS_PATH="/var/log/xray"
 
     if [[ -f "${COMPOSE_OVERRIDE_FILE}" ]]; then
         OLD_SERVER_ID="$(sed -n 's/^[[:space:]]*Logreader__ServerID:[[:space:]]*"\([^"]*\)".*/\1/p' "${COMPOSE_OVERRIDE_FILE}" | head -n 1)"
         OLD_REQUEST_URL="$(sed -n "s/^[[:space:]]*Logreader__RequestUrl:[[:space:]]*['\"]\([^'\"]*\)['\"].*/\1/p" "${COMPOSE_OVERRIDE_FILE}" | head -n 1)"
+        OLD_REQUEST_URL_RESERVE="$(sed -n "s/^[[:space:]]*Logreader__RequestUrlReserve:[[:space:]]*['\"]\([^'\"]*\)['\"].*/\1/p" "${COMPOSE_OVERRIDE_FILE}" | head -n 1)"
         OLD_XRAY_LOGS_PATH="$(sed -n "s/^[[:space:]]*-[[:space:]]*['\"]\?\([^:'\"]*\):\/var\/log\/xray:ro['\"]\?.*/\1/p" "${COMPOSE_OVERRIDE_FILE}" | head -n 1)"
 
         OLD_SERVER_ID="${OLD_SERVER_ID:-1}"
@@ -124,6 +132,7 @@ if [[ ! -f "${VPS_CONFIG_FILE}" ]]; then
     cat > "${VPS_CONFIG_FILE}" <<EOF
 CONFIG_SERVER_ID="${OLD_SERVER_ID}"
 CONFIG_REQUEST_URL="${OLD_REQUEST_URL}"
+CONFIG_REQUEST_URL_RESERVE="${OLD_REQUEST_URL_RESERVE}"
 CONFIG_XRAY_LOGS_PATH="${OLD_XRAY_LOGS_PATH}"
 CONFIG_LOG_PATH="/var/log/xray/access.log"
 CONFIG_INTERVAL_MS="500"
@@ -154,6 +163,10 @@ fi
 
 SERVER_ID="${SERVER_ID:-${CONFIG_SERVER_ID}}"
 REQUEST_URL="${REQUEST_URL:-${CONFIG_REQUEST_URL}}"
+# Резерва нет в .vps-config прежних версий. Параметр передан пустым - резерв убирается.
+if [[ "${REQUEST_URL_RESERVE_SET}" -eq 0 ]]; then
+    REQUEST_URL_RESERVE="${CONFIG_REQUEST_URL_RESERVE:-}"
+fi
 XRAY_LOGS_PATH="${XRAY_LOGS_PATH:-${CONFIG_XRAY_LOGS_PATH}}"
 LOG_PATH="${LOG_PATH:-${CONFIG_LOG_PATH}}"
 INTERVAL_MS="${INTERVAL_MS:-${CONFIG_INTERVAL_MS}}"
@@ -173,6 +186,11 @@ fi
 
 if [[ ! "${REQUEST_URL}" =~ ^https?://[^[:space:]]+$ ]] || [[ "${REQUEST_URL}" == *"'"* ]]; then
     echo "ERROR: --request_url must be HTTP/HTTPS URL without spaces or single quotes." >&2
+    exit 1
+fi
+
+if [[ -n "${REQUEST_URL_RESERVE}" ]] && { [[ ! "${REQUEST_URL_RESERVE}" =~ ^https?://[^[:space:]]+$ ]] || [[ "${REQUEST_URL_RESERVE}" == *"'"* ]]; }; then
+    echo "ERROR: --request_url_reserve must be empty or HTTP/HTTPS URL without spaces or single quotes." >&2
     exit 1
 fi
 
@@ -218,6 +236,7 @@ done
 cat > "${VPS_CONFIG_FILE}" <<EOF
 CONFIG_SERVER_ID="${SERVER_ID}"
 CONFIG_REQUEST_URL="${REQUEST_URL}"
+CONFIG_REQUEST_URL_RESERVE="${REQUEST_URL_RESERVE}"
 CONFIG_XRAY_LOGS_PATH="${XRAY_LOGS_PATH}"
 CONFIG_LOG_PATH="${LOG_PATH}"
 CONFIG_INTERVAL_MS="${INTERVAL_MS}"
@@ -241,6 +260,7 @@ services:
       Logreader__LogPath: "${LOG_PATH}"
       Logreader__IntervalMilliseconds: "${INTERVAL_MS}"
       Logreader__RequestUrl: '${REQUEST_URL}'
+      Logreader__RequestUrlReserve: '${REQUEST_URL_RESERVE}'
       Logreader__RequestTimeoutMilliseconds: "${TIMEOUT_MS}"
       Logreader__RequestCooldownMilliseconds: "${COOLDOWN_MS}"
       Logreader__StateSaveIntervalMilliseconds: "${STATE_SAVE_INTERVAL_MS}"
